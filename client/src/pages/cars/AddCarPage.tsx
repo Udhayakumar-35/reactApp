@@ -42,9 +42,15 @@ const carFormSchema = z.object({
     .max(currentYear, `Cannot exceed ${currentYear}`),
   fuelType: z.string().min(1, 'Fuel type is required'),
   transmission: z.string().min(1, 'Transmission is required'),
-  kilometersDriven: z.coerce
-    .number({ invalid_type_error: 'Enter kilometres driven' })
-    .min(0, 'Cannot be negative'),
+  kilometersDriven: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : Number(val)),
+    z
+      .number({
+        required_error: 'Kilometres driven is required',
+        invalid_type_error: 'Enter kilometres driven',
+      })
+      .min(0, 'Cannot be negative')
+  ),
   previousOwners: z.coerce
     .number({ invalid_type_error: 'Enter number of previous owners' })
     .min(1, 'Must be at least 1')
@@ -62,9 +68,15 @@ const carFormSchema = z.object({
   serviceHistory: z.string().min(1, 'Service history is required'),
   modifications: z.string().trim().min(1, 'Specify modifications or "None"'),
   description: z.string().trim().min(15, 'Provide at least 15 characters describing the vehicle'),
-  expectedPrice: z.coerce
-    .number({ invalid_type_error: 'Enter selling price' })
-    .min(25000, 'Expected selling price must be at least INR 25,000'),
+  expectedPrice: z.preprocess(
+    (val) => (val === '' || val === null || val === undefined ? undefined : Number(val)),
+    z
+      .number({
+        required_error: 'Expected selling price is required',
+        invalid_type_error: 'Enter selling price',
+      })
+      .min(25000, 'Expected selling price must be at least INR 25,000')
+  ),
   location: z.string().trim().min(3, 'Vehicle location is required'),
 });
 
@@ -144,7 +156,7 @@ export const AddCarPage: React.FC = () => {
       registrationYear: currentYear - 3,
       fuelType: '',
       transmission: '',
-      kilometersDriven: 0,
+      kilometersDriven: undefined,
       previousOwners: 1,
       color: '',
       registrationNumber: '',
@@ -155,7 +167,7 @@ export const AddCarPage: React.FC = () => {
       serviceHistory: 'Complete Authorized Service History',
       modifications: 'None',
       description: '',
-      expectedPrice: 0,
+      expectedPrice: undefined,
       location: '',
     },
   });
@@ -177,7 +189,7 @@ export const AddCarPage: React.FC = () => {
           registrationYear: c.registrationYear || currentYear - 3,
           fuelType: c.fuelType || '',
           transmission: c.transmission || '',
-          kilometersDriven: c.kilometersDriven || 0,
+          kilometersDriven: c.kilometersDriven > 0 ? c.kilometersDriven : undefined,
           previousOwners: c.previousOwners || 1,
           color: c.color || '',
           registrationNumber: c.registrationNumber || '',
@@ -188,7 +200,7 @@ export const AddCarPage: React.FC = () => {
           serviceHistory: c.condition?.serviceHistory || 'Complete Authorized Service History',
           modifications: c.condition?.modifications || 'None',
           description: c.description || '',
-          expectedPrice: c.expectedPrice || 0,
+          expectedPrice: c.expectedPrice > 0 ? c.expectedPrice : undefined,
           location: c.location || '',
         });
       } catch (err) {
@@ -602,6 +614,7 @@ export const AddCarPage: React.FC = () => {
                 label="Kilometres Driven"
                 type="number"
                 min={0}
+                placeholder="e.g. 25000"
                 required
                 error={errors.kilometersDriven?.message}
                 {...register('kilometersDriven')}
@@ -825,6 +838,7 @@ export const AddCarPage: React.FC = () => {
 
         {currentStep === 6 && (
           <DocumentUploader
+            existingCarId={existingCar?._id}
             existingDocuments={existingCar?.documents || []}
             stagedDocuments={stagedDocs}
             onStageDocument={(category, file) =>
@@ -862,7 +876,7 @@ export const AddCarPage: React.FC = () => {
                   submission.
                 </p>
               </div>
-              <div className="text-right">
+              <div className="text-left sm:text-right">
                 <p className="text-xs text-slate-500">Quoted Selling Price</p>
                 <p className="text-2xl font-bold text-blue-600 tabular-nums">
                   {formatCurrency(Number(formSnapshot.expectedPrice))}
@@ -883,7 +897,7 @@ export const AddCarPage: React.FC = () => {
                     <Edit3 className="h-3.5 w-3.5" /> Edit
                   </button>
                 </div>
-                <dl className="grid grid-cols-2 gap-y-2 text-xs">
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-y-2 text-xs">
                   <dt className="text-slate-500">Vehicle</dt>
                   <dd className="font-medium text-slate-900">
                     {formSnapshot.brand} {formSnapshot.model} {formSnapshot.variant}

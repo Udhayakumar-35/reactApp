@@ -15,6 +15,8 @@ import {
   MapPin,
   Trash2,
   PlayCircle,
+  Eye,
+  ExternalLink,
 } from 'lucide-react';
 import api, { getApiErrorMessage } from '../../lib/api';
 import { Car } from '../../types';
@@ -22,8 +24,16 @@ import { StatusBadge } from '../../components/ui/StatusBadge';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorState } from '../../components/ui/ErrorState';
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog';
+import { Modal } from '../../components/ui/Modal';
 import { MarkSoldModal } from '../../components/cars/MarkSoldModal';
 import { formatCurrency, formatDate, formatFileSize, formatNumber } from '../../lib/formatters';
+
+interface DocPreviewState {
+  url: string;
+  name: string;
+  category: string;
+  mimeType: string;
+}
 
 export const CarDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -37,6 +47,8 @@ export const CarDetailPage: React.FC = () => {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [activating, setActivating] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<DocPreviewState | null>(null);
+  const [loadingDocId, setLoadingDocId] = useState<string | null>(null);
 
   const handleActivateListing = async () => {
     if (!car || activating) return;
@@ -79,6 +91,48 @@ export const CarDetailPage: React.FC = () => {
     void loadCar();
   }, [loadCar]);
 
+  useEffect(() => {
+    return () => {
+      if (previewDoc?.url) {
+        window.URL.revokeObjectURL(previewDoc.url);
+      }
+    };
+  }, [previewDoc]);
+
+  const closePreviewDoc = () => {
+    setPreviewDoc((prev) => {
+      if (prev?.url) window.URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
+  const resolveDocMimeType = (rawType: string, name: string): string => {
+    if (rawType && rawType !== 'application/octet-stream') return rawType;
+    if (/\.pdf$/i.test(name)) return 'application/pdf';
+    if (/\.(jpe?g)$/i.test(name)) return 'image/jpeg';
+    if (/\.png$/i.test(name)) return 'image/png';
+    if (/\.webp$/i.test(name)) return 'image/webp';
+    return rawType || 'application/octet-stream';
+  };
+
+  const handlePreviewDocument = async (doc: { _id?: string; originalName: string; category: string; mimeType?: string }) => {
+    if (!car || !doc._id) return;
+    setLoadingDocId(doc._id);
+    try {
+      const res = await api.get<Blob>(`/cars/${car._id}/documents/${doc._id}/download`, {
+        responseType: 'blob',
+      });
+      const mimeType = resolveDocMimeType(res.data.type || doc.mimeType || '', doc.originalName);
+      const typedBlob = res.data.type === mimeType ? res.data : new Blob([res.data], { type: mimeType });
+      const url = window.URL.createObjectURL(typedBlob);
+      setPreviewDoc({ url, name: doc.originalName, category: doc.category, mimeType });
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Document preview unavailable for this record.'));
+    } finally {
+      setLoadingDocId(null);
+    }
+  };
+
   const handleDownloadDocument = async (docId: string, originalName: string) => {
     if (!car) return;
     try {
@@ -92,7 +146,7 @@ export const CarDetailPage: React.FC = () => {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } catch (err) {
       toast.error(getApiErrorMessage(err, 'Document preview unavailable for demo record.'));
     }
@@ -489,14 +543,25 @@ export const CarDetailPage: React.FC = () => {
                       </p>
                     </div>
                     {doc._id && (
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadDocument(doc._id!, doc.originalName)}
-                        className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100"
-                        title="Download private document"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handlePreviewDocument(doc)}
+                          disabled={loadingDocId === doc._id}
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+                          title="Preview private document"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDownloadDocument(doc._id!, doc.originalName)}
+                          className="rounded-lg border border-slate-200 bg-white p-2 text-slate-600 hover:bg-slate-100"
+                          title="Download private document"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
@@ -505,6 +570,65 @@ export const CarDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      <Modal
+        isOpen={Boolean(previewDoc)}
+        onClose={closePreviewDoc}
+        title={previewDoc ? `${previewDoc.category} — ${previewDoc.name}` : 'Document Preview'}
+        size="xl"
+      >
+        {previewDoc && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+              <span className="truncate font-medium text-slate-800">{previewDoc.name}</span>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewDoc.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-700 hover:bg-slate-100"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open in Browser
+                </a>
+                <a
+                  href={previewDoc.url}
+                  download={previewDoc.name}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-2.5 py-1.5 font-medium text-white hover:bg-blue-700"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Download
+                </a>
+              </div>
+            </div>
+
+            {previewDoc.mimeType.startsWith('image/') ? (
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-900/5">
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.name}
+                  className="mx-auto max-h-[70vh] w-auto object-contain"
+                />
+              </div>
+            ) : previewDoc.mimeType === 'application/pdf' ? (
+              <div className="space-y-2">
+                <iframe
+                  src={previewDoc.url}
+                  title={previewDoc.name}
+                  className="h-[65vh] w-full rounded-xl border border-slate-200 bg-white"
+                />
+                <p className="text-center text-xs text-slate-500">
+                  On mobile browsers that do not render inline PDFs, tap <strong>Open in Browser</strong> or <strong>Download</strong> above.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                Inline preview is not supported for this file format. Use <strong>Open in Browser</strong> or <strong>Download</strong> above.
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       <MarkSoldModal
         car={car}

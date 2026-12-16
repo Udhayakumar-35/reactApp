@@ -1,8 +1,20 @@
 import React, { useState } from 'react';
-import { FileText, Upload, Trash2, RefreshCw, ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
+import {
+  FileText,
+  Upload,
+  Trash2,
+  RefreshCw,
+  ShieldAlert,
+  CheckCircle2,
+  AlertCircle,
+  Eye,
+  ExternalLink,
+} from 'lucide-react';
 import { CarDocument, DocumentCategory } from '../../types';
 import { StatusBadge } from '../ui/StatusBadge';
+import { Modal } from '../ui/Modal';
 import { formatFileSize } from '../../lib/formatters';
+import api from '../../lib/api';
 
 export interface StagedDocument {
   localId: string;
@@ -51,6 +63,7 @@ export const DOCUMENT_SLOTS: DocumentSlotMeta[] = [
 ];
 
 interface DocumentUploaderProps {
+  existingCarId?: string;
   existingDocuments: CarDocument[];
   stagedDocuments: StagedDocument[];
   onStageDocument: (category: DocumentCategory, file: File) => void;
@@ -58,10 +71,17 @@ interface DocumentUploaderProps {
   onRemoveExisting?: (docId: string) => Promise<void>;
 }
 
-const MAX_DOC_BYTES = 10 * 1024 * 1024;
-const ALLOWED_DOC_MIME = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
+const MAX_DOC_BYTES = 15 * 1024 * 1024;
+const ALLOWED_DOC_EXT = /\.(pdf|jpe?g|png|webp|heic|heif)$/i;
+
+function isValidDocumentFile(file: File): boolean {
+  if (file.type === 'application/pdf' || file.type === 'application/x-pdf') return true;
+  if (file.type && file.type.startsWith('image/')) return true;
+  return ALLOWED_DOC_EXT.test(file.name);
+}
 
 export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
+  existingCarId,
   existingDocuments,
   stagedDocuments,
   onStageDocument,
@@ -69,22 +89,57 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
   onRemoveExisting,
 }) => {
   const [docError, setDocError] = useState<string | null>(null);
+  const [previewDoc, setPreviewDoc] = useState<{
+    url: string;
+    name: string;
+    mimeType: string;
+  } | null>(null);
 
-  const handleFileChange = (category: DocumentCategory, fileList: FileList | null) => {
-    const file = fileList?.[0];
+  const handleFileChange = (category: DocumentCategory, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     setDocError(null);
 
-    if (!ALLOWED_DOC_MIME.includes(file.type)) {
-      setDocError(`${category}: Only PDF, JPG, or PNG files are allowed.`);
+    if (!isValidDocumentFile(file)) {
+      setDocError(`${category}: Only PDF or image files (JPG, PNG, WebP) are allowed.`);
       return;
     }
     if (file.size > MAX_DOC_BYTES) {
-      setDocError(`${category}: Document exceeds 10 MB limit (${formatFileSize(file.size)}).`);
+      setDocError(`${category}: Document exceeds 15 MB limit (${formatFileSize(file.size)}).`);
       return;
     }
 
     onStageDocument(category, file);
+  };
+
+  const closePreview = () => {
+    if (previewDoc?.url) {
+      URL.revokeObjectURL(previewDoc.url);
+    }
+    setPreviewDoc(null);
+  };
+
+  const handlePreviewStaged = (file: File) => {
+    const url = URL.createObjectURL(file);
+    const mime =
+      file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    setPreviewDoc({ url, name: file.name, mimeType: mime });
+  };
+
+  const handlePreviewExisting = async (doc: CarDocument) => {
+    if (!existingCarId || !doc._id) return;
+    try {
+      const res = await api.get<Blob>(`/cars/${existingCarId}/documents/${doc._id}/download`);
+      const url = URL.createObjectURL(res.data);
+      setPreviewDoc({
+        url,
+        name: doc.originalName,
+        mimeType: doc.mimeType || res.data.type || 'application/octet-stream',
+      });
+    } catch {
+      setDocError(`Could not load preview for ${doc.originalName}.`);
+    }
   };
 
   return (
@@ -132,7 +187,7 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
                     <FileText className="h-5 w-5" />
                   )}
                 </div>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h4 className="text-sm font-semibold text-slate-900">{slot.label}</h4>
                     {slot.required ? (
@@ -149,7 +204,7 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
 
                   {staged && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-medium text-slate-800 truncate max-w-xs">
+                      <span className="font-medium text-slate-800 truncate max-w-[200px] sm:max-w-xs">
                         {staged.file.name}
                       </span>
                       <span className="text-slate-400">({formatFileSize(staged.file.size)})</span>
@@ -159,7 +214,7 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
 
                   {!staged && existing && (
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-medium text-slate-800 truncate max-w-xs">
+                      <span className="font-medium text-slate-800 truncate max-w-[200px] sm:max-w-xs">
                         {existing.originalName}
                       </span>
                       <span className="text-slate-400">({formatFileSize(existing.size)})</span>
@@ -169,17 +224,37 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <input
                   id={inputId}
                   type="file"
-                  accept=".pdf,image/jpeg,image/png"
-                  className="hidden"
-                  onChange={(e) => {
-                    handleFileChange(slot.category, e.target.files);
-                    e.target.value = '';
-                  }}
+                  accept="application/pdf,image/*,.pdf,.jpg,.jpeg,.png"
+                  className="sr-only"
+                  onChange={(e) => handleFileChange(slot.category, e)}
                 />
+
+                {staged && (
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewStaged(staged.file)}
+                    className="btn-secondary py-2 px-3 text-xs"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Preview
+                  </button>
+                )}
+
+                {!staged && existing && existing._id && existingCarId && (
+                  <button
+                    type="button"
+                    onClick={() => void handlePreviewExisting(existing)}
+                    className="btn-secondary py-2 px-3 text-xs"
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Preview
+                  </button>
+                )}
+
                 <label
                   htmlFor={inputId}
                   className="btn-secondary cursor-pointer py-2 px-3 text-xs"
@@ -223,6 +298,60 @@ export const DocumentUploader: React.FC<DocumentUploaderProps> = ({
           );
         })}
       </div>
+
+      {/* Document Preview Modal */}
+      <Modal
+        isOpen={Boolean(previewDoc)}
+        onClose={closePreview}
+        title="Private Document Preview"
+        subtitle={previewDoc?.name}
+        size="lg"
+      >
+        {previewDoc && (
+          <div className="space-y-4">
+            {previewDoc.mimeType.startsWith('image/') ? (
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-2">
+                <img
+                  src={previewDoc.url}
+                  alt={previewDoc.name}
+                  className="mx-auto max-h-[60vh] w-auto object-contain"
+                />
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <iframe
+                  src={previewDoc.url}
+                  title={previewDoc.name}
+                  className="h-[55vh] w-full rounded-xl border border-slate-200 bg-slate-50"
+                />
+                <p className="text-xs text-slate-500">
+                  On some mobile browsers, inline PDFs open best using the Open in Browser button
+                  below.
+                </p>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <a
+                href={previewDoc.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary text-xs"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open in Browser
+              </a>
+              <a
+                href={previewDoc.url}
+                download={previewDoc.name}
+                className="btn-primary text-xs"
+              >
+                Download
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
