@@ -76,20 +76,6 @@ carMarketplace/
 
 ---
 
-## Environment Configuration
-
-Create `client/.env` from `client/.env.example` and configure your public Razorpay Test Mode Key ID:
-
-```env
-VITE_RAZORPAY_KEY_ID=rzp_test_your_key_here
-```
-
-- Only `rzp_test_...` keys are accepted (`rzp_live_...` keys are rejected).
-- No `key_secret`, hashing, or server-side signature verification is used.
-- `client/.env` is excluded by `.gitignore` and will not be committed to GitHub.
-
----
-
 ## Data Storage & Privacy Model
 
 - **Local Persistence**: Account metadata, car listings, payment records, transactions, and notifications are stored in the user's browser `localStorage` (`autovault_seller_store_v1`, `autovault_seller_token`), while binary photos, avatars, and private documents are stored in browser `IndexedDB` (`autovault_media_db`).
@@ -98,14 +84,10 @@ VITE_RAZORPAY_KEY_ID=rzp_test_your_key_here
 
 ---
 
-## Deployment on Vercel
+## Live Deployment
 
-This repository includes preconfigured SPA rewrite rules (`vercel.json` and `client/vercel.json`) so client-side routes work on direct page loads and refreshes.
+The application is deployed and accessible online via Vercel at:
 
-1. Push the repository to GitHub (`.gitignore` automatically excludes `node_modules/`, `dist/`, `.env*`, and build artifacts).
-2. Import the repository at [vercel.com/new](https://vercel.com/new).
-3. Either keep the project root as `./` (uses root `vercel.json`) or set **Root Directory** to `client` (uses `client/vercel.json` with Vite defaults).
-4. Under **Project Settings > Environment Variables**, add:
-   - **Name**: `VITE_RAZORPAY_KEY_ID`
-   - **Value**: `rzp_test_...`
-5. Click **Deploy** to publish your live HTTPS URL.
+- **Live URL**: https://reactapp-eosin-eta.vercel.app
+
+Configured with SPA routing rewrites (`vercel.json` and `client/vercel.json`) to support direct navigation and page refreshes across all seller portal routes on desktop, tablet, and mobile devices.
