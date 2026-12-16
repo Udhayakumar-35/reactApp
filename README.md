@@ -88,6 +88,6 @@ carMarketplace/
 
 The application is deployed and accessible online via Vercel at:
 
-- **Live URL**: https://reactapp-eosin-eta.vercel.app
+- **Live URL**: https://reactapp-rouge-psi.vercel.app
 
 Configured with SPA routing rewrites (`vercel.json` and `client/vercel.json`) to support direct navigation and page refreshes across all seller portal routes on desktop, tablet, and mobile devices.
