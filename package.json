@@ -1,0 +1,11 @@
+{
+  "name": "car-marketplace-seller-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Car Marketplace Seller Portal (Frontend-Only with Razorpay Test Mode)",
+  "scripts": {
+    "dev": "npm --prefix client run dev",
+    "build": "npm --prefix client run build",
+    "preview": "npm --prefix client run preview"
+  }
+}
